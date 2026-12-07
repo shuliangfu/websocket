@@ -864,8 +864,22 @@ export class Socket {
       }
     }
 
-    // 触发断开事件
-    this.emit("disconnect", reason);
+    // 触发本机 disconnect 监听（登记表摘除、peer-offline 等挂在这里）。
+    // 不要用 this.emit("disconnect")：emit 是往客户端发帧，套接字已关发不出去，
+    // 也不会调用 on("disconnect") 监听，导致好友永远收不到下线通知。
+    const disconnectListeners = this.listeners.get("disconnect");
+    if (disconnectListeners) {
+      for (const listener of [...disconnectListeners]) {
+        try {
+          listener(reason);
+        } catch (error) {
+          console.error(
+            "websocket disconnect listener failed",
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+      }
+    }
 
     // 从服务器移除（异步，但不等待）
     this.server.removeSocket(this.id).catch(() => {
